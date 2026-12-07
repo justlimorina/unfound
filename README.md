@@ -21,19 +21,34 @@
 - **Native Dark Mode**: Defaults to crisp native macOS Dark appearance (configurable to Dark / Light / System).
 - **Folders Always First**, **List & Grid Views**, **Open in Terminal**, **New Empty File**, **Open With…**, **Mounted Volumes with Eject**, and **Live Directory Watching**.
 
-## Build & Run
+## Build, Package & Release
 
 Requires macOS 14+ and Xcode Command Line Tools (`swift` 6.0+). No full Xcode IDE required.
 
 ```bash
-# Run unit tests
+# 1. Run unit tests
 swift test
 
-# Build release .app bundle and .dmg installer
+# 2. Build release .app + styled Retina .dmg + SHA256SUMS.txt
 ./scripts/bundle.sh
 
-# Launch Unfound
+# Optional: build a Universal binary (Apple Silicon + Intel) for GitHub releases
+VERSION=0.1.0 UNIVERSAL=1 ./scripts/bundle.sh
+
+# Optional: re-create only the styled DMG from an existing dist/Unfound.app
+VERSION=0.1.0 ./scripts/create_dmg.sh
+
+# 3. Launch Unfound locally
 open dist/Unfound.app
+```
+
+### Automated GitHub Releases
+
+Push a semantic version tag and GitHub Actions (`.github/workflows/release.yml`) will automatically run `swift test`, build a Universal (`arm64` + `x86_64`) `Unfound-<version>-universal.dmg` with `SHA256SUMS.txt`, and publish a GitHub Release:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 > **Note for downloaded GitHub releases**: Because Unfound is currently ad-hoc signed rather than notarized with a paid Apple Developer account, run `xattr -cr /Applications/Unfound.app` once if Gatekeeper warns on first launch.

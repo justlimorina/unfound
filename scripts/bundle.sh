@@ -3,19 +3,23 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Unfound"
-VERSION="0.1.0"
+VERSION="${VERSION:-0.1.0}"
 BUNDLE_ID="com.unfound.app"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/$APP_NAME.app"
-DMG_STAGING="$DIST_DIR/dmg-staging"
-DMG_PATH="$DIST_DIR/$APP_NAME-$VERSION.dmg"
 
 cd "$ROOT_DIR"
 
-echo "==> Building $APP_NAME ($VERSION) in release mode..."
-swift build -c release
+if [[ "${UNIVERSAL:-0}" == "1" ]]; then
+  echo "==> Building $APP_NAME ($VERSION) Universal binary (arm64 + x86_64)..."
+  swift build -c release --arch arm64 --arch x86_64
+  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
+else
+  echo "==> Building $APP_NAME ($VERSION) in release mode ($(uname -m))..."
+  swift build -c release
+  BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+fi
 
-BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
 if [[ ! -x "$BIN_PATH" ]]; then
   echo "Error: compiled binary not found at $BIN_PATH" >&2
   exit 1
@@ -23,7 +27,7 @@ fi
 
 echo "==> Generating AppIcon.icns..."
 ICONSET_DIR="$DIST_DIR/AppIcon.iconset"
-rm -rf "$ICONSET_DIR" "$APP_BUNDLE" "$DMG_STAGING" "$DMG_PATH"
+rm -rf "$ICONSET_DIR" "$APP_BUNDLE"
 mkdir -p "$DIST_DIR"
 swift "$ROOT_DIR/scripts/generate_icon.swift" "$ICONSET_DIR"
 iconutil -c icns "$ICONSET_DIR" -o "$DIST_DIR/AppIcon.icns"
@@ -100,13 +104,8 @@ echo "==> Ad-hoc code signing..."
 codesign --force --deep --sign - "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
-echo "==> Creating DMG installer at $DMG_PATH..."
-mkdir -p "$DMG_STAGING"
-cp -R "$APP_BUNDLE" "$DMG_STAGING/"
-ln -s /Applications "$DMG_STAGING/Applications"
-hdiutil create -volname "$APP_NAME $VERSION" -srcfolder "$DMG_STAGING" -ov -format UDZO "$DMG_PATH"
-rm -rf "$DMG_STAGING"
+if [[ "${SKIP_DMG:-0}" != "1" ]]; then
+  VERSION="$VERSION" "$ROOT_DIR/scripts/create_dmg.sh"
+fi
 
-echo "==> Done!"
-echo "App bundle : $APP_BUNDLE"
-echo "DMG image  : $DMG_PATH"
+echo "==> Bundle complete: $APP_BUNDLE"
