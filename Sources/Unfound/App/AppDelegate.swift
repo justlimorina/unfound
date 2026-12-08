@@ -40,9 +40,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        for tab in viewModel.tabs {
-            tab.watcher?.stop()
-        }
+        viewModel.stopWatchers()
         AppDelegate.shared?.unregisterWindowController(self)
     }
 }

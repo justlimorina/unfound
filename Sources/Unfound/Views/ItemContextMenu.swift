@@ -38,6 +38,18 @@ struct FileItemContextMenu: View {
             viewModel.toggleQuickLook()
         }
 
+        if item.cloudStatus == .cloudOnly {
+            Button("Download Now") {
+                ensureSelected()
+                viewModel.downloadCloudItems(viewModel.activeTab.selectedItems)
+            }
+        } else if item.cloudStatus == .synced {
+            Button("Remove Local Download") {
+                ensureSelected()
+                viewModel.evictCloudItems(viewModel.activeTab.selectedItems)
+            }
+        }
+
         Divider()
 
         Button(selectedCount > 1 ? "Cut \(selectedCount) Items" : "Cut") {

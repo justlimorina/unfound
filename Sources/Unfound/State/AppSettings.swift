@@ -65,6 +65,9 @@ public final class AppSettings: ObservableObject {
         static let terminal = "unfound.terminal"
         static let bookmarks = "unfound.bookmarks"
         static let shortcuts = "unfound.shortcuts"
+        static let showCloudDrives = "unfound.showCloudDrives"
+        static let customCloudDrives = "unfound.customCloudDrives"
+        static let hiddenCloudDrives = "unfound.hiddenCloudDrives"
     }
 
     @Published public var appearance: AppearancePreference {
@@ -108,6 +111,24 @@ public final class AppSettings: ObservableObject {
         }
     }
 
+    @Published public var showCloudDrives: Bool {
+        didSet { defaults.set(showCloudDrives, forKey: Keys.showCloudDrives) }
+    }
+
+    @Published public var customCloudDrives: [CloudDrive] {
+        didSet {
+            if let data = try? JSONEncoder().encode(customCloudDrives) {
+                defaults.set(data, forKey: Keys.customCloudDrives)
+            }
+        }
+    }
+
+    @Published public var hiddenCloudDrivePaths: Set<String> {
+        didSet {
+            defaults.set(Array(hiddenCloudDrivePaths), forKey: Keys.hiddenCloudDrives)
+        }
+    }
+
     /// True while the user is actively recording a new shortcut in Settings so global key routing pauses.
     @Published public var isRecordingShortcut: Bool = false
 
@@ -146,6 +167,18 @@ public final class AppSettings: ObservableObject {
         } else {
             self.shortcuts = ShortcutMap()
         }
+
+        self.showCloudDrives = defaults.object(forKey: Keys.showCloudDrives) as? Bool ?? true
+
+        if let data = defaults.data(forKey: Keys.customCloudDrives),
+           let decoded = try? JSONDecoder().decode([CloudDrive].self, from: data) {
+            self.customCloudDrives = decoded
+        } else {
+            self.customCloudDrives = []
+        }
+
+        let hiddenArray = defaults.stringArray(forKey: Keys.hiddenCloudDrives) ?? []
+        self.hiddenCloudDrivePaths = Set(hiddenArray)
     }
 
     public func applyAppearance() {

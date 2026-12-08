@@ -1,5 +1,13 @@
 import Foundation
 
+public enum CloudSyncStatus: String, Hashable, Sendable {
+    case local
+    case cloudOnly
+    case downloading
+    case uploading
+    case synced
+}
+
 public struct FileItem: Identifiable, Hashable, Sendable {
     public var id: URL { url }
     public let url: URL
@@ -13,6 +21,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
     public let createdDate: Date?
     public let kindDescription: String
     public let posixPermissions: String
+    public let cloudStatus: CloudSyncStatus
 
     /// True if navigating into this item should open it as a folder in Unfound (excludes `.app` / bundles).
     public var isBrowsableFolder: Bool {
@@ -30,7 +39,8 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         modifiedDate: Date? = nil,
         createdDate: Date? = nil,
         kindDescription: String = "",
-        posixPermissions: String = ""
+        posixPermissions: String = "",
+        cloudStatus: CloudSyncStatus = .local
     ) {
         self.url = url
         self.name = name
@@ -43,6 +53,7 @@ public struct FileItem: Identifiable, Hashable, Sendable {
         self.createdDate = createdDate
         self.kindDescription = kindDescription
         self.posixPermissions = posixPermissions
+        self.cloudStatus = cloudStatus
     }
 
     /// Character count of the filename stem before the extension (for F2 smart inline rename).

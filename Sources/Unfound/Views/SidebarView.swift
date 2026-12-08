@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UnfoundCore
 
 struct SidebarPlace: Identifiable {
     let id: String
@@ -32,6 +33,60 @@ struct SidebarView: View {
                 VStack(spacing: 2) {
                     ForEach(standardPlaces) { place in
                         sidebarRow(title: place.title, icon: place.icon, url: place.url)
+                    }
+                }
+
+                if settings.showCloudDrives {
+                    HStack {
+                        sectionHeader("Cloud Drives")
+                        Spacer()
+                        Button {
+                            viewModel.refreshCloudDrives()
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 18, height: 18)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Rescan Cloud Drives")
+
+                        Button {
+                            viewModel.presentAddCustomCloudDrivePanel()
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 18, height: 18)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Add Custom Virtual / Cloud Drive")
+                    }
+                    .padding(.trailing, 4)
+
+                    if viewModel.cloudDrives.isEmpty {
+                        Button {
+                            viewModel.presentAddCustomCloudDrivePanel()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus.circle")
+                                    .font(.system(size: 12))
+                                Text("Add Cloud Drive…")
+                                    .font(.system(size: 12))
+                                Spacer()
+                            }
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        VStack(spacing: 2) {
+                            ForEach(viewModel.cloudDrives) { drive in
+                                cloudDriveRow(drive)
+                            }
+                        }
                     }
                 }
 
@@ -136,6 +191,72 @@ struct SidebarView: View {
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             loadDroppedFileURLs(from: providers) { urls in
                 viewModel.handleDrop(urls: urls, onto: url)
+            }
+            return true
+        }
+    }
+
+    private func cloudDriveRow(_ drive: CloudDrive) -> some View {
+        let currentPath = viewModel.activeTab.currentDirectory.standardizedFileURL.path
+        let drivePath = drive.url.standardizedFileURL.path
+        let isActive = currentPath == drivePath || currentPath.hasPrefix(drivePath + "/")
+
+        return Button {
+            viewModel.navigate(to: drive.url)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: drive.provider.symbolName)
+                    .font(.system(size: 13))
+                    .foregroundStyle(isActive ? Color.accentColor : Color.cyan.opacity(0.85))
+                    .frame(width: 18)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(drive.name)
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .regular))
+                        .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.9))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let account = drive.accountLabel, !account.isEmpty {
+                        Text(account)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isActive ? Color.accentColor.opacity(0.18) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(drive.url.path)
+        .contextMenu {
+            Button("Open in New Tab") {
+                viewModel.newTab(at: drive.url)
+            }
+            Button("Open in Terminal") {
+                viewModel.openInTerminal(url: drive.url)
+            }
+            Button("Copy Path") {
+                viewModel.copyPath(drive.url)
+            }
+            Button("Reveal in Finder") {
+                viewModel.revealInFinder([drive.url])
+            }
+            Divider()
+            Button(drive.isCustom ? "Remove Cloud Drive" : "Hide from Sidebar", role: .destructive) {
+                viewModel.removeOrHideCloudDrive(drive)
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            loadDroppedFileURLs(from: providers) { urls in
+                viewModel.handleDrop(urls: urls, onto: drive.url)
             }
             return true
         }

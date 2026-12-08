@@ -82,6 +82,38 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            Section("Cloud Drives") {
+                Toggle("Show Cloud Drives in Sidebar (Google Drive, OneDrive, iCloud, ...)", isOn: $settings.showCloudDrives)
+
+                if !settings.customCloudDrives.isEmpty {
+                    ForEach(settings.customCloudDrives) { drive in
+                        HStack {
+                            Image(systemName: drive.provider.symbolName)
+                                .foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(drive.name)
+                                Text(drive.url.path)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
+                            Spacer()
+                            Button("Remove") {
+                                settings.customCloudDrives.removeAll { $0.id == drive.id }
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                }
+
+                if !settings.hiddenCloudDrivePaths.isEmpty {
+                    Button("Restore \(settings.hiddenCloudDrivePaths.count) Hidden Cloud Drive(s)") {
+                        settings.hiddenCloudDrivePaths.removeAll()
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
     }

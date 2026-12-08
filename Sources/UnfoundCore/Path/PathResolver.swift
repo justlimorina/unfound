@@ -5,11 +5,13 @@ public struct BreadcrumbSegment: Identifiable, Hashable, Sendable {
     public let title: String
     public let url: URL
     public let isHome: Bool
+    public let cloudProvider: CloudProvider?
 
-    public init(title: String, url: URL, isHome: Bool = false) {
+    public init(title: String, url: URL, isHome: Bool = false, cloudProvider: CloudProvider? = nil) {
         self.title = title
         self.url = url
         self.isHome = isHome
+        self.cloudProvider = cloudProvider
     }
 }
 
@@ -55,11 +57,45 @@ public struct PathResolver: Sendable {
     }
 
     /// Splits a directory URL into clickable breadcrumb segments.
-    /// Collapses `/Users/<name>` into a single `Home` root segment when inside the home directory (Nautilus style).
-    public func breadcrumbs(for url: URL, collapseHome: Bool = true) -> [BreadcrumbSegment] {
+    /// Recognizes mounted Cloud Drives first (e.g., `Google Drive › My Drive`), then collapses `/Users/<name>` into `Home`.
+    public func breadcrumbs(
+        for url: URL,
+        collapseHome: Bool = true,
+        cloudDrives: [CloudDrive] = []
+    ) -> [BreadcrumbSegment] {
         let normalized = url.standardizedFileURL
-        let homePath = homeDirectory.path
         let targetPath = normalized.path
+
+        // Prefer matching the longest cloud drive root so virtual drives display cleanly
+        if let matchedDrive = cloudDrives
+            .filter({ targetPath == $0.url.path || targetPath.hasPrefix($0.url.path + "/") })
+            .max(by: { $0.url.path.count < $1.url.path.count }) {
+            let rootTitle: String
+            if let acct = matchedDrive.accountLabel, !acct.isEmpty {
+                rootTitle = "\(matchedDrive.name) (\(acct))"
+            } else {
+                rootTitle = matchedDrive.name
+            }
+            var segments: [BreadcrumbSegment] = [
+                BreadcrumbSegment(
+                    title: rootTitle,
+                    url: matchedDrive.url,
+                    isHome: false,
+                    cloudProvider: matchedDrive.provider
+                )
+            ]
+            if targetPath != matchedDrive.url.path {
+                let relative = String(targetPath.dropFirst(matchedDrive.url.path.count + 1))
+                var running = matchedDrive.url
+                for component in relative.split(separator: "/").map(String.init) {
+                    running = running.appendingPathComponent(component)
+                    segments.append(BreadcrumbSegment(title: component, url: running))
+                }
+            }
+            return segments
+        }
+
+        let homePath = homeDirectory.path
 
         if collapseHome && (targetPath == homePath || targetPath.hasPrefix(homePath + "/")) {
             var segments: [BreadcrumbSegment] = [

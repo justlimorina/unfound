@@ -8,6 +8,7 @@ public final class BrowserViewModel: ObservableObject {
     @Published public var tabs: [TabState]
     @Published public var activeTabID: UUID
     @Published public var mountedVolumes: [URL] = []
+    @Published public var cloudDrives: [CloudDrive] = []
     @Published public var inspectorItem: FileItem?
     @Published public var pendingPermanentDelete: [FileItem]?
     @Published public var showSettings: Bool = false
@@ -17,9 +18,11 @@ public final class BrowserViewModel: ObservableObject {
     public let clipboard: ClipboardStore
     public let fileService = FileSystemService()
     public let pathResolver = PathResolver()
+    public let cloudDriveService = CloudDriveService()
 
     private var cancellables: Set<AnyCancellable> = []
     private var toastTask: Task<Void, Never>?
+    private var cloudStorageWatcher: DirectoryWatcher?
 
     public init(
         initialDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
@@ -35,6 +38,8 @@ public final class BrowserViewModel: ObservableObject {
         observeSettings()
         observeVolumes()
         refreshMountedVolumes()
+        refreshCloudDrives()
+        startCloudStorageWatcher()
         loadTab(firstTab)
     }
 
@@ -43,6 +48,14 @@ public final class BrowserViewModel: ObservableObject {
             return match
         }
         return tabs[0]
+    }
+
+    public func tabTitle(for tab: TabState) -> String {
+        let current = tab.currentDirectory.standardizedFileURL
+        if let drive = cloudDrives.first(where: { $0.url.standardizedFileURL == current }) {
+            return drive.name
+        }
+        return tab.title
     }
 
     private func observeSettings() {
@@ -64,6 +77,21 @@ public final class BrowserViewModel: ObservableObject {
                 self.loadTab(self.activeTab)
             }
             .store(in: &cancellables)
+
+        settings.$customCloudDrives
+            .dropFirst()
+            .sink { [weak self] _ in self?.refreshCloudDrives() }
+            .store(in: &cancellables)
+
+        settings.$hiddenCloudDrivePaths
+            .dropFirst()
+            .sink { [weak self] _ in self?.refreshCloudDrives() }
+            .store(in: &cancellables)
+
+        settings.$showCloudDrives
+            .dropFirst()
+            .sink { [weak self] _ in self?.refreshCloudDrives() }
+            .store(in: &cancellables)
     }
 
     private func observeVolumes() {
@@ -82,6 +110,115 @@ public final class BrowserViewModel: ObservableObject {
         let keys: [URLResourceKey] = [.volumeNameKey, .volumeIsInternalKey, .volumeIsBrowsableKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
         mountedVolumes = urls.filter { $0.path != "/" }
+    }
+
+    public func refreshCloudDrives() {
+        guard settings.showCloudDrives else {
+            cloudDrives = []
+            return
+        }
+        cloudDrives = cloudDriveService.discoverCloudDrives(
+            customDrives: settings.customCloudDrives,
+            hiddenPaths: settings.hiddenCloudDrivePaths
+        )
+    }
+
+    private func startCloudStorageWatcher() {
+        let cloudRoot = cloudDriveService.cloudStorageRoot
+        guard FileManager.default.fileExists(atPath: cloudRoot.path) else { return }
+        cloudStorageWatcher?.stop()
+        cloudStorageWatcher = DirectoryWatcher(url: cloudRoot, debounceInterval: 0.4) { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.refreshCloudDrives()
+            }
+        }
+    }
+
+    public func stopWatchers() {
+        cloudStorageWatcher?.stop()
+        cloudStorageWatcher = nil
+        for tab in tabs {
+            tab.watcher?.stop()
+        }
+    }
+
+    public func presentAddCustomCloudDrivePanel() {
+        let panel = NSOpenPanel()
+        panel.title = "Add Virtual / Cloud Drive"
+        panel.message = "Select a mounted cloud drive folder (e.g., Google Drive, rclone mount, Cryptomator, NAS)."
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.directoryURL = FileManager.default.fileExists(atPath: cloudDriveService.cloudStorageRoot.path)
+            ? cloudDriveService.cloudStorageRoot
+            : FileManager.default.homeDirectoryForCurrentUser
+
+        if panel.runModal() == .OK, let url = panel.url {
+            let parsed = CloudDriveService.parseCloudStorageFolder(name: url.lastPathComponent, url: url)
+            let custom = CloudDrive(
+                name: parsed.name,
+                accountLabel: parsed.accountLabel,
+                provider: parsed.provider,
+                url: url,
+                isCustom: true
+            )
+            // Unhide if it was previously hidden
+            settings.hiddenCloudDrivePaths.remove(url.standardizedFileURL.path)
+            if !settings.customCloudDrives.contains(where: { $0.url.standardizedFileURL == custom.url.standardizedFileURL }) {
+                settings.customCloudDrives.append(custom)
+            }
+            refreshCloudDrives()
+            navigate(to: url)
+            showToast("Added cloud drive: \(custom.name)")
+        }
+    }
+
+    public func removeOrHideCloudDrive(_ drive: CloudDrive) {
+        if drive.isCustom {
+            settings.customCloudDrives.removeAll { $0.url.standardizedFileURL == drive.url.standardizedFileURL }
+            showToast("Removed \(drive.name)")
+        } else {
+            settings.hiddenCloudDrivePaths.insert(drive.url.standardizedFileURL.path)
+            showToast("Hidden \(drive.name) (restore in Settings)")
+        }
+        refreshCloudDrives()
+    }
+
+    public func downloadCloudItems(_ items: [FileItem]) {
+        guard !items.isEmpty else { return }
+        var started = 0
+        for item in items {
+            do {
+                try fileService.startCloudDownload(at: item.url)
+                started += 1
+            } catch {
+                showToast(error.localizedDescription)
+                return
+            }
+        }
+        if started > 0 {
+            showToast("Downloading \(started) \(started == 1 ? "item" : "items") from cloud…")
+            loadTab(activeTab, preserveSelection: true)
+        }
+    }
+
+    public func evictCloudItems(_ items: [FileItem]) {
+        guard !items.isEmpty else { return }
+        var evicted = 0
+        for item in items {
+            do {
+                try fileService.evictCloudCopy(at: item.url)
+                evicted += 1
+            } catch {
+                showToast(error.localizedDescription)
+                return
+            }
+        }
+        if evicted > 0 {
+            showToast("Freed local space for \(evicted) \(evicted == 1 ? "item" : "items")")
+            loadTab(activeTab, preserveSelection: true)
+        }
     }
 
     public func showToast(_ message: String) {

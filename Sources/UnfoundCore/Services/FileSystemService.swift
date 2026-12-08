@@ -50,7 +50,11 @@ public struct FileSystemService: Sendable {
             .fileSizeKey,
             .contentModificationDateKey,
             .creationDateKey,
-            .localizedTypeDescriptionKey
+            .localizedTypeDescriptionKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey,
+            .ubiquitousItemIsDownloadingKey,
+            .ubiquitousItemIsUploadingKey
         ]
 
         let options: FileManager.DirectoryEnumerationOptions = showHidden ? [] : [.skipsHiddenFiles]
@@ -82,9 +86,29 @@ public struct FileSystemService: Sendable {
             .fileSizeKey,
             .contentModificationDateKey,
             .creationDateKey,
-            .localizedTypeDescriptionKey
+            .localizedTypeDescriptionKey,
+            .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey,
+            .ubiquitousItemIsDownloadingKey,
+            .ubiquitousItemIsUploadingKey
         ]
         return makeFileItem(at: url.standardizedFileURL, keys: keys, fileManager: .default)
+    }
+
+    public func startCloudDownload(at url: URL) throws {
+        do {
+            try FileManager.default.startDownloadingUbiquitousItem(at: url)
+        } catch {
+            throw FileSystemError.operationFailed(error.localizedDescription)
+        }
+    }
+
+    public func evictCloudCopy(at url: URL) throws {
+        do {
+            try FileManager.default.evictUbiquitousItem(at: url)
+        } catch {
+            throw FileSystemError.operationFailed(error.localizedDescription)
+        }
     }
 
     private func makeFileItem(at url: URL, keys: Set<URLResourceKey>, fileManager: FileManager) -> FileItem? {
@@ -112,6 +136,21 @@ public struct FileSystemService: Sendable {
         let posixNumber = (attrs?[.posixPermissions] as? NSNumber)?.intValue ?? 0
         let perms = FileItem.formatPosixPermissions(posixNumber, isDirectory: isDirectory, isSymlink: isSymlink)
 
+        let cloudStatus: CloudSyncStatus
+        if values?.isUbiquitousItem == true {
+            if values?.ubiquitousItemIsDownloading == true {
+                cloudStatus = .downloading
+            } else if values?.ubiquitousItemIsUploading == true {
+                cloudStatus = .uploading
+            } else if values?.ubiquitousItemDownloadingStatus == .notDownloaded {
+                cloudStatus = .cloudOnly
+            } else {
+                cloudStatus = .synced
+            }
+        } else {
+            cloudStatus = .local
+        }
+
         return FileItem(
             url: url,
             name: name,
@@ -123,7 +162,8 @@ public struct FileSystemService: Sendable {
             modifiedDate: modifiedDate,
             createdDate: createdDate,
             kindDescription: kind,
-            posixPermissions: perms
+            posixPermissions: perms,
+            cloudStatus: cloudStatus
         )
     }
 

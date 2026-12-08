@@ -184,6 +184,22 @@ private struct FileListRow: View {
                                 .font(.system(size: 9))
                                 .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.secondary)
                         }
+                        if item.cloudStatus == .cloudOnly {
+                            Image(systemName: "icloud.and.arrow.down")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.cyan.opacity(0.85))
+                                .help("Online-only cloud file (not downloaded locally)")
+                        } else if item.cloudStatus == .downloading {
+                            Image(systemName: "arrow.down.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isSelected ? Color.white : Color.accentColor)
+                                .help("Downloading from cloud…")
+                        } else if item.cloudStatus == .uploading {
+                            Image(systemName: "arrow.up.circle")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isSelected ? Color.white : Color.accentColor)
+                                .help("Uploading to cloud…")
+                        }
                     }
                 }
                 Spacer(minLength: 8)

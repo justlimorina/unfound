@@ -14,7 +14,7 @@ struct TabBarView: View {
                             Image(systemName: "folder.fill")
                                 .font(.system(size: 11))
                                 .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
-                            Text(tab.title)
+                            Text(viewModel.tabTitle(for: tab))
                                 .font(.system(size: 12, weight: isActive ? .semibold : .regular))
                                 .foregroundStyle(isActive ? .primary : .secondary)
                                 .lineLimit(1)

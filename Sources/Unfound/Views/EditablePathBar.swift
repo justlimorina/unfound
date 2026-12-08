@@ -127,7 +127,8 @@ struct EditablePathBar: View {
     private var breadcrumbBar: some View {
         let segments = viewModel.pathResolver.breadcrumbs(
             for: tab.currentDirectory,
-            collapseHome: settings.collapseHomeBreadcrumb
+            collapseHome: settings.collapseHomeBreadcrumb,
+            cloudDrives: viewModel.cloudDrives
         )
 
         return HStack(spacing: 0) {
@@ -146,7 +147,11 @@ struct EditablePathBar: View {
                                 viewModel.navigate(to: segment.url)
                             } label: {
                                 HStack(spacing: 4) {
-                                    if segment.isHome {
+                                    if let provider = segment.cloudProvider {
+                                        Image(systemName: provider.symbolName)
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(Color.cyan.opacity(0.9))
+                                    } else if segment.isHome {
                                         Image(systemName: "house.fill")
                                             .font(.system(size: 11))
                                     }

@@ -81,12 +81,28 @@ private struct FileGridTile: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            ZStack {
+            ZStack(alignment: .bottomTrailing) {
                 Image(nsImage: previewImage ?? IconCache.shared.icon(for: item.url, size: 64))
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 60, height: 60)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                if item.cloudStatus == .cloudOnly {
+                    Image(systemName: "icloud.and.arrow.down.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.cyan)
+                        .padding(3)
+                        .background(Circle().fill(Color.black.opacity(0.72)))
+                        .offset(x: 4, y: 2)
+                } else if item.cloudStatus == .downloading {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(2)
+                        .background(Circle().fill(Color.black.opacity(0.72)))
+                        .offset(x: 4, y: 2)
+                }
             }
             .frame(width: 68, height: 64)
 
@@ -131,7 +147,7 @@ private struct FileGridTile: View {
         )
         .contentShape(Rectangle())
         .onAppear {
-            if !item.isBrowsableFolder {
+            if !item.isBrowsableFolder && item.cloudStatus != .cloudOnly {
                 IconCache.shared.thumbnail(for: item.url, size: 64) { img in
                     previewImage = img
                 }
